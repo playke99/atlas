@@ -96,11 +96,14 @@ OPS_ADMIN（运维管理员）为最高级预置运维角色，仅 SQL 预置不
 | 4028 | item:assistant:manage | 本人助理授权管理 | TEACHER（本人） |
 | 4029 | item:claim:delegate | 本人申领委派代领 | TEACHER（本人） |
 | 4030 | item:pickup:list | 本人学生代领查询 | STUDENT（本人被委派） |
+| 4031 | item:purchase:list | 进货清单与推荐查询 | ADMIN（全校 WRITE） |
+| 4032 | item:purchase:analyze | 进货推荐分析 | ADMIN（全校 WRITE） |
+| 4033 | item:purchase:manage | 推荐处理与共享清单维护 | ADMIN（全校 WRITE） |
 
 - TEACHER 共 12 项：4015–4020、4024–4029；4015 仅查询本人逾期，不包含物料档案、库存、审核、实发、归还或复核权限，申领预检通过申领接口完成，不要求档案权限。助理授权与原申领单委派均强制本人归属。
-- ADMIN 共 22 项：4001–4016、4020–4023、4026–4027；STUDENT 共 3 项：4026、4027、4030，OPS_ADMIN 为 0 项。学生只能读取和已读本人通知及查询本人被委派代领，不能新建申领、审核、实发、归还、查看逾期列表或查看资产编码。
+- ADMIN 共 25 项：4001–4016、4020–4023、4026–4027、4031–4033；STUDENT 共 3 项：4026、4027、4030，OPS_ADMIN 为 0 项。学生只能读取和已读本人通知及查询本人被委派代领，不能新建申领、审核、实发、归还、查看逾期列表、查看资产编码或访问进货清单。
 - 功能权限不替代数据资格：ADMIN 的固定资产编辑与维修切换、审核、实发、归还、移动和复核须另校验 `stock_location_admin`；复核人不能是经办人。教师接口须强制本人数据过滤，学生代领接口须强制 `delegate_student_id = 当前学生`，全部角色的通知接口均须强制 `recipient_user_id = 当前用户`。
-- 角色权限绑定 ID：ADMIN 4201–4222，TEACHER 4231–4242，STUDENT 4243–4245；旧 OPS_ADMIN 绑定 4251–4277 弃用不复用。
+- 角色权限绑定 ID：ADMIN 4201–4222、4246–4248，TEACHER 4231–4242，STUDENT 4243–4245；旧 OPS_ADMIN 绑定 4251–4277 弃用不复用。
 - 库位选项接口分离：`GET /api/v1/item/locations/options` 仅返回启用库位的 ID、编码、名称和状态，持有 `item:location:list` 或 `item:claim:create` 任一权限即可访问，供申领计划分配使用；原库位分页、详情、库存和管理接口仍仅 ADMIN 可用，不向教师开放负责人或库位管理数据。
 - 首页待办过滤：`GET /api/v1/item/admin/claims?managedOnly=true` 在原有 ADMIN 审核权限上，再按当前版本计划库位与当前用户的 `stock_location_admin` 关系过滤，供首页“待我处理”使用；未传该参数时仍返回原管理端申领分页，不改变既有行为。
 - 库存单据筛选：`GET /api/v1/item/documents` 支持 `businessChainId` 精确筛选，沿用 `item:document:list` 权限；前端以字符串提交完整雪花 ID，后端按 Long 精确匹配 `material_document.business_chain_id`。
@@ -135,9 +138,10 @@ OPS_ADMIN（运维管理员）为最高级预置运维角色，仅 SQL 预置不
 | 4111 / 4110 | item_claim_center | 我的物料申领 | /item/claims | ItemClaimCenter | item:claim:list (4016) | TEACHER |
 | 4112 / 4110 | item_plan_list | 我的预设方案 | /item/plans | ItemPlanList | item:plan:list (4024) | TEACHER |
 | 4113 / 4110 | item_pickup_center | 我的代领 | /item/pickups | ItemPickupCenter | item:pickup:list (4030) | STUDENT |
+| 4114 / 4101 | item_purchase | 进货清单（工作台动作） | — | — | item:purchase:list (4031) | ADMIN |
 
-- 管理父子树仅对 ADMIN 可见；教师可见申领、方案及本人助理授权，学生仅可见“我的代领”。学生同时绑定父目录 4110 和子页 4113，不产生孤儿菜单；OPS_ADMIN 不绑定任何 item 菜单。
-- 角色菜单绑定 ID：ADMIN 4301–4302，TEACHER 4308–4310，STUDENT 4311–4312；旧 OPS_ADMIN 绑定 4303–4307 弃用不复用。
+- 管理父子树仅对 ADMIN 可见；教师可见申领、方案及本人助理授权，学生仅可见“我的代领”。学生同时绑定父目录 4110 和子页 4113，不产生孤儿菜单；OPS_ADMIN 不绑定任何 item 菜单。4114 为 ACTION，不新增独立路由，进货清单由物料工作台的 `purchase` 页签加载。
+- 角色菜单绑定 ID：ADMIN 4301–4302、4313，TEACHER 4308–4310，STUDENT 4311–4312；旧 OPS_ADMIN 绑定 4303–4307 弃用不复用。
 - 路由只使用下划线或单词路径，不使用横杠；组件键须由前端白名单实现后才可开放页面，本次数据库脚本不修改前端。
 
 ---

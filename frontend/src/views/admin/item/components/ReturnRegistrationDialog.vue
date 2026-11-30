@@ -384,8 +384,10 @@ async function submit() {
   if (!validate(lines)) return
   submitting.value = true
   try {
+    const requestId = globalThis.crypto?.randomUUID?.()
+      || `${Date.now()}-${Math.random().toString(36).slice(2)}`
     const result = await createClaimReturn(sourceId.value, {
-      idempotencyKey: `claim-return-${sourceId.value}-${crypto.randomUUID()}`,
+      idempotencyKey: `claim-return-${sourceId.value}-${requestId}`,
       remark: remark.value || undefined,
       overdueReason: context.value.overdue ? overdueReason.value.trim() : undefined,
       lines

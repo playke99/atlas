@@ -27,11 +27,11 @@ Get-Content -Raw -Encoding UTF8 ".\new_system_baseline.sql" | mysql -u root -p -
 Get-Content -Raw -Encoding UTF8 ".\new_system_baseline.sql" | mysql -u root -p --default-character-set=utf8mb4 new_system_test
 ```
 
-如只需其中一个环境，只执行对应的基线管道命令即可。基线末尾会断言 **41 张表**、30 项 item 权限、6 个 item 页面/目录菜单及角色绑定完整。
+如只需其中一个环境，只执行对应的基线管道命令即可。基线末尾会断言 **45 张表**、33 项 item 权限、6 个 item 页面/目录菜单、进货清单动作菜单及角色绑定完整。
 
 ## 现有 22 表库的物料模块迁移
 
-已经按上一版精简基线初始化的 `new_system` / `new_system_test`，依次追加执行 **`item_material.sql`**、**`migrations/item_assistant_pickup.sql`**、**`migrations/item_location_responsible_history.sql`**、**`migrations/item_location_code_reuse.sql`**、**`migrations/item_notification_events.sql`**、**`migrations/item_consumable_sku_clear.sql`**、**`migrations/item_document_numbers.sql`**、**`migrations/item_claim_location_split.sql`** 和 **`migrations/item_claim_period_segments.sql`**；不要重跑基线，也不要执行旧物料或设备 migrations：
+已经按上一版精简基线初始化的 `new_system` / `new_system_test`，依次追加执行 **`item_material.sql`**、**`migrations/item_assistant_pickup.sql`**、**`migrations/item_location_responsible_history.sql`**、**`migrations/item_location_code_reuse.sql`**、**`migrations/item_notification_events.sql`**、**`migrations/item_consumable_sku_clear.sql`**、**`migrations/item_document_numbers.sql`**、**`migrations/item_claim_location_split.sql`** 和 **`migrations/item_claim_period_segments.sql`**、**`migrations/item_claim_business_chain_share.sql`** 和 **`migrations/item_purchase_list.sql`**；不要重跑基线，也不要执行旧物料或设备 migrations：
 
 ```powershell
 Set-Location "d:\实验室管理\try\new_system\sql"
@@ -58,6 +58,8 @@ Get-Content -Raw -Encoding UTF8 ".\migrations\item_claim_period_segments.sql" | 
 Get-Content -Raw -Encoding UTF8 ".\migrations\item_claim_period_segments.sql" | mysql -u root -p --default-character-set=utf8mb4 new_system_test
 Get-Content -Raw -Encoding UTF8 ".\migrations\item_claim_business_chain_share.sql" | mysql -u root -p --default-character-set=utf8mb4 new_system
 Get-Content -Raw -Encoding UTF8 ".\migrations\item_claim_business_chain_share.sql" | mysql -u root -p --default-character-set=utf8mb4 new_system_test
+Get-Content -Raw -Encoding UTF8 ".\migrations\item_purchase_list.sql" | mysql -u root -p --default-character-set=utf8mb4 new_system
+Get-Content -Raw -Encoding UTF8 ".\migrations\item_purchase_list.sql" | mysql -u root -p --default-character-set=utf8mb4 new_system_test
 ```
 
 - 脚本只允许 `new_system` / `new_system_test`，前置断言要求现行 22 张基础表及 ADMIN/TEACHER/STUDENT/OPS_ADMIN 角色齐全，并检查 4000 段种子冲突。
@@ -163,6 +165,17 @@ Get-Content -Raw -Encoding UTF8 ".\migrations\item_claim_business_chain_share.sq
 Get-Content -Raw -Encoding UTF8 ".\migrations\item_claim_business_chain_share.sql" | mysql -u root -p --default-character-set=utf8mb4 new_system_test
 ```
 
+## 现有 41 表库的进货清单迁移
+
+已包含父子业务链共享结构的 `new_system` / `new_system_test` 单独执行 **`migrations/item_purchase_list.sql`**，升级为 45 表终态。新增推荐分析批次、耗材推荐、共享进货清单和清单行 4 表，以及 4031–4033 权限、4114 动作菜单和 ADMIN 绑定；不修改既有库存与业务单据，可重复执行。全新空库只执行已包含全部结构的基线，无需追加本迁移。
+
+```powershell
+Set-Location "d:\实验室管理\try\new_system\sql"
+$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+Get-Content -Raw -Encoding UTF8 ".\migrations\item_purchase_list.sql" | mysql -u root -p --default-character-set=utf8mb4 new_system
+Get-Content -Raw -Encoding UTF8 ".\migrations\item_purchase_list.sql" | mysql -u root -p --default-character-set=utf8mb4 new_system_test
+```
+
 ## 现有库的运维管理员权限收敛
 
 2026-10-28 起 OPS_ADMIN 仅保留 system 模块权限和 `system%` 菜单，不参与 space、booking、item 等业务流程。已经初始化的 `new_system` / `new_system_test` 单独执行以下幂等迁移；全新空库不需要执行：
@@ -176,7 +189,7 @@ Get-Content -Raw -Encoding UTF8 ".\migrations\ops_admin_system_only.sql" | mysql
 
 迁移会重建 OPS_ADMIN 权限和菜单绑定，并补齐人员管理所需的系统父目录；其他角色及业务数据不变。
 
-## 基线包含的 41 张表
+## 基线包含的 45 张表
 
 | 范围 | 数量 | 表 |
 | --- | ---: | --- |
@@ -186,7 +199,7 @@ Get-Content -Raw -Encoding UTF8 ".\migrations\ops_admin_system_only.sql" | mysql
 | 共享单据与审批 | 3 | `biz_document`、`approval_task`、`document_event` |
 | 场地预约 | 5 | `user_booking_restriction`、`class_period`、`lab_booking_series`、`lab_booking`、`lab_slot` |
 | 操作日志 | 1 | `sys_operation_log` |
-| 物料与固定资产 | 19 | `material`、`fixed_asset`、`stock_location`、`stock_location_admin`、`stock_location_responsible_history`、`stock_balance`、`material_booking_plan`、`material_booking_plan_line`、`material_assistant_grant`、`material_claim`、`material_claim_segment`、`material_claim_line`、`material_claim_allocation`、`material_reservation`、`material_document`、`material_document_line`、`material_settlement`、`stock_movement`、`material_notification` |
+| 物料、固定资产与进货清单 | 23 | `material`、`fixed_asset`、`stock_location`、`stock_location_admin`、`stock_location_responsible_history`、`stock_balance`、`material_booking_plan`、`material_booking_plan_line`、`material_assistant_grant`、`material_claim`、`material_claim_segment`、`material_claim_line`、`material_claim_allocation`、`material_reservation`、`material_document`、`material_document_line`、`material_settlement`、`stock_movement`、`material_notification`、`purchase_analysis_run`、`purchase_recommendation`、`purchase_list`、`purchase_list_line` |
 
 旧设备、旧物料和旧 `assistant_grant/assistant_grant_scope` 不恢复；新物料体系统一使用上表及 `item:*` 权限，不复用旧表或旧编号。
 

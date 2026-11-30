@@ -112,10 +112,3 @@ export function normalizeClaimDraftLines(value) {
     }]
   })
 }
-
-export function addPlanLine(lines, material, defaultQuantity) {
-  return addMaterialLine(lines, material, defaultQuantity, {
-    mode: 'plan',
-    quantityField: 'defaultQuantity'
-  })
-}

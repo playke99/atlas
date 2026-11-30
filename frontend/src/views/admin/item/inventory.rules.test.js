@@ -114,7 +114,7 @@ describe('归还四类数量规则', () => {
 })
 
 describe('归还默认数量', () => {
-  it('打开时默认全部回库，管理员减少某行后按调整值提交', async () => {
+  it('打开时默认全部回库，管理员减少某行后按调整值提交（兼容HTTP非安全上下文）', async () => {
     workflowApi.getReturnContext.mockResolvedValue({
       sourceDocumentNo: 'OUT-1',
       locationName: '甲库',
@@ -167,15 +167,18 @@ describe('归还默认数量', () => {
     await wrapper.vm.$nextTick()
     const submitButton = wrapper.findAll('button')
       .find((button) => button.text() === '提交本次归还')
+    vi.stubGlobal('crypto', {})
     await submitButton.trigger('click')
     await flushPromises()
 
     const payload = workflowApi.createClaimReturn.mock.calls[0][1]
+    expect(payload.idempotencyKey).toEqual(expect.any(String))
     expect(payload.lines).toHaveLength(2)
     expect(payload.lines.map((line) => line.returnQuantity)).toEqual([1, 1])
     expect(payload.lines.every((line) => line.consumedQuantity === 0
       && line.lostQuantity === 0 && line.damagedQuantity === 0)).toBe(true)
 
+    vi.unstubAllGlobals()
     wrapper.unmount()
     document.body.innerHTML = ''
   })
@@ -383,7 +386,7 @@ describe('实发默认数量', () => {
     document.body.innerHTML = ''
   })
 
-  it('固定资产打开实发弹窗即默认全选并可一键提交', async () => {
+  it('固定资产打开实发弹窗即默认全选并可一键提交（兼容HTTP非安全上下文）', async () => {
     workflowApi.getClaimIssueContext.mockReset()
     workflowApi.getClaimIssueContext.mockResolvedValue({
       locationName: 'A703电工电子实训室',
@@ -425,15 +428,18 @@ describe('实发默认数量', () => {
       .toEqual(['asset-2', 'asset-1'])
     const submitButton = wrapper.findAll('button')
       .find((button) => button.text() === '确认实发')
+    vi.stubGlobal('crypto', {})
     await submitButton.trigger('click')
     await flushPromises()
 
     expect(workflowApi.issueClaim).toHaveBeenCalledOnce()
     const payload = workflowApi.issueClaim.mock.calls[0][1]
     expect(payload.locationId).toBe('101')
+    expect(payload.idempotencyKey).toEqual(expect.any(String))
     expect(payload.lines.map((line) => line.fixedAssetId)).toEqual(['asset-2', 'asset-1'])
     expect(payload.lines.every((line) => line.quantity === 1)).toBe(true)
 
+    vi.unstubAllGlobals()
     wrapper.unmount()
     document.body.innerHTML = ''
   })

@@ -466,9 +466,11 @@ async function submit() {
   const issueQuantity = lines.reduce((sum, line) => sum + Number(line.quantity || 0), 0)
   submitting.value = true
   try {
+    const requestId = globalThis.crypto?.randomUUID?.()
+      || `${Date.now()}-${Math.random().toString(36).slice(2)}`
     const result = await issueClaim(props.claim.id, {
       locationId: getClaimIssueLocationId(props.claim, locationId.value),
-      idempotencyKey: `claim-issue-${props.claim.id}-${crypto.randomUUID()}`,
+      idempotencyKey: `claim-issue-${props.claim.id}-${requestId}`,
       remark: remark.value || undefined,
       lines
     })

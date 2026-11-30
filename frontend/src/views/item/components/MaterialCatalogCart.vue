@@ -7,7 +7,7 @@
         </h4>
         <p class="t-hint">
           {{ mode === 'plan'
-            ? '从耗材或固定资产目录选择物料并填写默认数量；同一物料重复添加会自动合并数量。'
+            ? '从耗材或固定资产目录直接填写默认数量即可加入方案，清空数量可移除。'
             : '按当前预约日期与节次查询预计可约量；直接填写申请数量即可加入申领，清空数量可移除。' }}
         </p>
       </div>
@@ -117,23 +117,6 @@
           />
         </template>
       </el-table-column>
-      <el-table-column
-        v-if="mode === 'plan'"
-        label="操作"
-        width="75"
-        fixed="right"
-      >
-        <template #default="{ row }">
-          <el-button
-            link
-            type="primary"
-            :disabled="!canAdd(row)"
-            @click="addToCart(row)"
-          >
-            添加
-          </el-button>
-        </template>
-      </el-table-column>
     </el-table>
     <div
       v-if="catalogTotal > 0"
@@ -157,7 +140,7 @@
         </h4>
         <p class="t-hint">
           {{ mode === 'plan'
-            ? '可继续修改或删除物料；所有物料数量必须为整数，保存时不能为空。'
+            ? '默认数量已自动带入，可继续修改或删除；所有物料数量必须为整数。'
             : '申请数量已自动带入，可继续修改或删除；所有物料数量必须为整数。' }}
         </p>
       </div>
@@ -168,7 +151,7 @@
         :model-value="modelValue"
         :quantity-field="cartQuantityField"
         :quantity-label="quantityLabel"
-        :allow-add="mode === 'plan'"
+        :allow-add="false"
         allow-empty
         @update:model-value="updateLinesFromEditor"
       />
@@ -181,7 +164,7 @@ import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import ItemQuantityText from '@/components/item/ItemQuantityText.vue'
 import MaterialLinesEditor from './MaterialLinesEditor.vue'
-import { addMaterialLine, normalizeClaimDraftLines, setMaterialQuantity } from './materialCart.rules'
+import { normalizeClaimDraftLines, setMaterialQuantity } from './materialCart.rules'
 
 const props = defineProps({
   mode: {
@@ -292,7 +275,6 @@ function canAdd(material) {
 }
 
 function handleQuantityInput(material, value) {
-  if (props.mode !== 'claim') return
   const result = setMaterialQuantity(
     props.modelValue,
     material,
@@ -309,21 +291,6 @@ function handleQuantityInput(material, value) {
     ? null
     : Number(value)
   emitLines(result.lines)
-}
-
-function addToCart(material) {
-  const result = addMaterialLine(
-    props.modelValue,
-    material,
-    catalogDrafts.value[material.materialId],
-    { mode: props.mode, quantityField: cartQuantityField.value }
-  )
-  if (result.error) {
-    ElMessage.warning(result.error)
-    return
-  }
-  emitLines(result.lines)
-  catalogDrafts.value[material.materialId] = null
 }
 
 watch(

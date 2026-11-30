@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { addPlanLine } from './materialCart.rules'
+import { flushPromises, mount } from '@vue/test-utils'
+import ElementPlus from 'element-plus'
+import MaterialCatalogCart from './MaterialCatalogCart.vue'
+import { setMaterialQuantity } from './materialCart.rules'
 import { buildPlanPayload, getPlanLinesError, normalizePlanLines } from './plan.rules'
 
 function planMaterial(changes = {}) {
@@ -15,33 +18,41 @@ function planMaterial(changes = {}) {
   }
 }
 
-describe('方案目录加购规则', () => {
-  it('重复添加按 materialId 合并整数默认数量并移除空初始行', () => {
+function setPlanQuantity(lines, material, quantity) {
+  return setMaterialQuantity(lines, material, quantity, {
+    mode: 'plan',
+    quantityField: 'defaultQuantity'
+  })
+}
+
+describe('方案目录数量直填规则', () => {
+  it('填写数量直接加入或更新物料，不重复累加并移除空初始行', () => {
     const initial = [{ materialId: '', defaultQuantity: null }]
-    const added = addPlanLine(initial, planMaterial(), '1')
-    const merged = addPlanLine(added.lines, planMaterial(), '1')
+    const added = setPlanQuantity(initial, planMaterial(), '1')
+    const updated = setPlanQuantity(added.lines, planMaterial(), '3')
 
     expect(added.error).toBe('')
-    expect(merged.error).toBe('')
-    expect(merged.lines).toHaveLength(1)
-    expect(merged.lines[0]).toMatchObject({
+    expect(updated.error).toBe('')
+    expect(updated.lines).toHaveLength(1)
+    expect(updated.lines[0]).toMatchObject({
       materialId: '10',
       materialName: '试剂',
-      defaultQuantity: 2
+      defaultQuantity: 3
     })
-    expect(getPlanLinesError(merged.lines)).toBe('')
+    expect(getPlanLinesError(updated.lines)).toBe('')
     expect(initial).toEqual([{ materialId: '', defaultQuantity: null }])
   })
 
-  it('默认数量允许超过保有量，零保有也可添加', () => {
+  it('默认数量允许超过保有量，清空数量即移除物料', () => {
     const material = planMaterial({ ownedQuantity: 0 })
-    const added = addPlanLine([], material, 20)
-    const merged = addPlanLine(added.lines, material, 5)
+    const added = setPlanQuantity([], material, 20)
+    const updated = setPlanQuantity(added.lines, material, 25)
 
     expect(added.error).toBe('')
     expect(added.lines[0].defaultQuantity).toBe(20)
-    expect(merged.error).toBe('')
-    expect(merged.lines[0].defaultQuantity).toBe(25)
+    expect(updated.error).toBe('')
+    expect(updated.lines[0].defaultQuantity).toBe(25)
+    expect(setPlanQuantity(updated.lines, material, null)).toEqual({ lines: [], error: '' })
   })
 
   it.each([
@@ -50,16 +61,46 @@ describe('方案目录加购规则', () => {
   ])('$label默认数量必须为整数且不限制为保有量', ({ materialType }) => {
     const material = planMaterial({ materialType, ownedQuantity: 1 })
 
-    expect(addPlanLine([], material, 1.5).error)
+    expect(setPlanQuantity([], material, 1.5).error)
       .toBe('物料「试剂」的默认数量必须为整数')
     expect(getPlanLinesError([{ ...material, defaultQuantity: 1.5 }]))
       .toBe('物料「试剂」的默认数量必须为整数')
-    expect(addPlanLine([], material, 2).error).toBe('')
+    expect(setPlanQuantity([], material, 2).error).toBe('')
   })
 
-  it.each([0, -1, null])('默认数量必须为正数：%s', (quantity) => {
-    expect(addPlanLine([], planMaterial(), quantity).error).toContain('有效默认数量')
+  it.each([0, -1])('默认数量必须为正数：%s', (quantity) => {
+    expect(setPlanQuantity([], planMaterial(), quantity).error).toContain('有效默认数量')
     expect(getPlanLinesError([{ ...planMaterial(), defaultQuantity: quantity }])).toContain('有效默认数量')
+  })
+
+  it('有效默认数量直填即加入购物车且不再显示添加入口', async () => {
+    const wrapper = mount(MaterialCatalogCart, {
+      props: {
+        mode: 'plan',
+        active: true,
+        quantityField: 'defaultQuantity',
+        loadCatalog: async () => ({
+          records: [planMaterial({ ownedQuantity: 2 })],
+          total: 1
+        })
+      },
+      global: {
+        plugins: [ElementPlus],
+        stubs: { MaterialLinesEditor: true, ItemQuantityText: true }
+      }
+    })
+
+    await flushPromises()
+    wrapper.findComponent({ name: 'ElInputNumber' }).vm.$emit('update:modelValue', 2)
+    await flushPromises()
+
+    expect(wrapper.emitted('update:modelValue')[0][0]).toMatchObject([{
+      materialId: '10',
+      defaultQuantity: 2
+    }])
+    expect(wrapper.findAll('th').map((th) => th.text())).not.toContain('操作')
+    expect(wrapper.findAll('button').map((button) => button.text())).not.toContain('添加')
+    expect(wrapper.findComponent({ name: 'MaterialLinesEditor' }).props('allowAdd')).toBe(false)
   })
 })
 

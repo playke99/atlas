@@ -42,6 +42,13 @@ export const ITEM_WORKBENCH_TABS = [
     loader: () => import('./panels/InboundPanel.vue')
   },
   {
+    key: 'purchase',
+    label: '进货清单',
+    permissions: ['item:purchase:list'],
+    componentPath: './panels/PurchasePanel.vue',
+    loader: () => import('./panels/PurchasePanel.vue')
+  },
+  {
     key: 'documents',
     label: '库存单据',
     permissions: ['item:document:list'],

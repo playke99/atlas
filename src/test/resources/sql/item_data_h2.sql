@@ -53,7 +53,10 @@ INSERT INTO sys_permission (id, permission_code, permission_name, module_code, e
 (4027, 'item:notification:read', '通知已读', 'item', 1),
 (4028, 'item:assistant:manage', '本人助理授权管理', 'item', 1),
 (4029, 'item:claim:delegate', '本人申领委派代领', 'item', 1),
-(4030, 'item:pickup:list', '本人学生代领查询', 'item', 1);
+(4030, 'item:pickup:list', '本人学生代领查询', 'item', 1),
+(4031, 'item:purchase:list', '进货清单查询', 'item', 1),
+(4032, 'item:purchase:analyze', '进货推荐分析', 'item', 1),
+(4033, 'item:purchase:manage', '进货清单维护', 'item', 1);
 
 INSERT INTO sys_user_role (id, user_id, role_id, enabled) VALUES
 (1101, 11, 1, 1), (1102, 12, 1, 1), (1103, 13, 1, 1), (1104, 21, 2, 1),
@@ -69,11 +72,17 @@ INSERT INTO sys_role_permission (id, role_id, permission_id, enabled) VALUES
 (5019, 1, 4019, 1), (5020, 1, 4020, 1), (5021, 1, 4021, 1),
 (5022, 1, 4022, 1), (5023, 1, 4023, 1), (5024, 1, 4024, 1),
 (5025, 1, 4025, 1), (5026, 1, 4026, 1), (5027, 1, 4027, 1),
+(5028, 1, 4031, 1), (5029, 1, 4032, 1), (5030, 1, 4033, 1),
 (5101, 2, 4015, 1), (5102, 2, 4016, 1), (5103, 2, 4017, 1),
 (5104, 2, 4018, 1), (5105, 2, 4019, 1), (5106, 2, 4020, 1),
 (5107, 2, 4024, 1), (5108, 2, 4025, 1), (5109, 2, 4026, 1),
 (5110, 2, 4027, 1), (5111, 2, 4028, 1), (5112, 2, 4029, 1),
 (5113, 3, 4030, 1), (5114, 3, 4026, 1), (5115, 3, 4027, 1);
+
+INSERT INTO sys_user_data_scope (id, user_id, scope_type, department_id, access_mode, enabled) VALUES
+(5201, 11, 'ALL', NULL, 'WRITE', 1),
+(5202, 12, 'ALL', NULL, 'WRITE', 1),
+(5203, 13, 'ALL', NULL, 'WRITE', 1);
 
 INSERT INTO stock_location (id, location_code, location_name, description, enabled) VALUES
 (101, 'ITEM_A', '物料甲库', '申领与移动源库', 1),

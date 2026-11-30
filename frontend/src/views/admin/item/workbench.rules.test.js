@@ -3,7 +3,7 @@ import { ITEM_WORKBENCH_TABS } from './workbench.config'
 import { getVisibleWorkbenchTabs, resolveWorkbenchTab } from './workbench.rules'
 
 describe('物料工作台页签权限', () => {
-  it('配置 13 个页签且每个页签仅由配置的权限开放', () => {
+  it('配置 14 个页签且每个页签仅由配置的权限开放', () => {
     expect(ITEM_WORKBENCH_TABS.map((tab) => tab.key)).toEqual([
       'materials',
       'consumables',
@@ -11,6 +11,7 @@ describe('物料工作台页签权限', () => {
       'locations',
       'responsible_history',
       'inbound',
+      'purchase',
       'documents',
       'transfers',
       'movements',

@@ -70,6 +70,7 @@
 | 期初 | 新数据使用 `FSRK+yyyyMMdd+5位随机数字` |
 | 补货 | 新数据使用 `BH+yyyyMMdd+5位随机数字` |
 | 新申领外部业务链 | ROOT 使用 `ALL+yyyyMMdd+5位随机数字`，CHILD 继承 ROOT，同一父子组共享，存于 `material_claim.business_chain_no` |
+| 进货清单 | 新数据使用 `JH+yyyyMMdd+5位随机数字`，存于 `purchase_list.list_no` |
 | 在库调整（ADJUST） | 保持 `IM+雪花ID` |
 | 库位移动及子单（TRANSFER*） | 新数据使用 `YD+yyyyMMdd+5位随机数字`，历史 `IM+雪花ID` 不回填 |
 

@@ -1,5 +1,9 @@
 -- 物料模块 H2 集成测试结构。与 booking_schema_h2.sql 组合执行；不含外键、MySQL 生成列或锁语义验证。
 
+DROP TABLE IF EXISTS purchase_recommendation;
+DROP TABLE IF EXISTS purchase_list_line;
+DROP TABLE IF EXISTS purchase_list;
+DROP TABLE IF EXISTS purchase_analysis_run;
 DROP TABLE IF EXISTS material_notification;
 DROP TABLE IF EXISTS stock_movement;
 DROP TABLE IF EXISTS material_settlement;
@@ -18,6 +22,8 @@ DROP TABLE IF EXISTS stock_location_admin;
 DROP TABLE IF EXISTS fixed_asset;
 DROP TABLE IF EXISTS stock_location;
 DROP TABLE IF EXISTS material;
+DROP TABLE IF EXISTS sys_operation_log;
+DROP TABLE IF EXISTS sys_user_data_scope;
 DROP TABLE IF EXISTS sys_role_permission;
 DROP TABLE IF EXISTS sys_user_role;
 DROP TABLE IF EXISTS sys_permission;
@@ -70,6 +76,44 @@ CREATE TABLE sys_role_permission (
     create_user_id BIGINT,
     update_user_id BIGINT
 );
+
+CREATE TABLE sys_operation_log (
+    id BIGINT NOT NULL PRIMARY KEY,
+    actor_id BIGINT,
+    actor_type VARCHAR(32) NOT NULL,
+    document_id BIGINT,
+    module_code VARCHAR(64) NOT NULL,
+    action_code VARCHAR(128) NOT NULL,
+    target_table VARCHAR(64),
+    target_id BIGINT,
+    request_id VARCHAR(128),
+    client_ip VARCHAR(45),
+    before_value CLOB,
+    after_value CLOB,
+    success TINYINT NOT NULL,
+    occurred_at TIMESTAMP(3) NOT NULL,
+    create_time TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted TINYINT NOT NULL DEFAULT 0,
+    create_user_id BIGINT,
+    update_user_id BIGINT
+);
+CREATE INDEX idx_item_operation_log_time ON sys_operation_log (occurred_at, id);
+
+CREATE TABLE sys_user_data_scope (
+    id BIGINT NOT NULL PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    scope_type VARCHAR(32) NOT NULL,
+    department_id BIGINT,
+    access_mode VARCHAR(32) NOT NULL,
+    enabled TINYINT NOT NULL DEFAULT 1,
+    create_time TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted TINYINT NOT NULL DEFAULT 0,
+    create_user_id BIGINT,
+    update_user_id BIGINT
+);
+CREATE INDEX idx_item_scope_user ON sys_user_data_scope (user_id, enabled, deleted);
 
 CREATE TABLE material (
     id BIGINT NOT NULL PRIMARY KEY,
@@ -491,3 +535,100 @@ CREATE TABLE material_notification (
 );
 CREATE UNIQUE INDEX uk_item_notification_dedupe ON material_notification (recipient_user_id, dedupe_key);
 CREATE INDEX idx_item_notification_recipient ON material_notification (recipient_user_id, read_at, create_time);
+
+CREATE TABLE purchase_analysis_run (
+    id BIGINT NOT NULL PRIMARY KEY,
+    trigger_type VARCHAR(32) NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    analysis_start_at TIMESTAMP(3) NOT NULL,
+    analysis_end_at TIMESTAMP(3) NOT NULL,
+    analysis_days INT NOT NULL,
+    target_coverage_days INT NOT NULL,
+    evaluated_count INT NOT NULL DEFAULT 0,
+    recommended_count INT NOT NULL DEFAULT 0,
+    error_message VARCHAR(1024),
+    started_at TIMESTAMP(3) NOT NULL,
+    finished_at TIMESTAMP(3),
+    create_time TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted TINYINT NOT NULL DEFAULT 0,
+    create_user_id BIGINT,
+    update_user_id BIGINT
+);
+CREATE INDEX idx_purchase_run_status_finish ON purchase_analysis_run (status, finished_at);
+
+CREATE TABLE purchase_list (
+    id BIGINT NOT NULL PRIMARY KEY,
+    list_no VARCHAR(64) NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    remark VARCHAR(512),
+    version INT NOT NULL DEFAULT 0,
+    closed_by BIGINT,
+    closed_at TIMESTAMP(3),
+    open_key TINYINT,
+    create_time TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted TINYINT NOT NULL DEFAULT 0,
+    create_user_id BIGINT,
+    update_user_id BIGINT
+);
+CREATE UNIQUE INDEX uk_purchase_list_no ON purchase_list (list_no);
+CREATE UNIQUE INDEX uk_purchase_list_open_key ON purchase_list (open_key);
+
+CREATE TABLE purchase_list_line (
+    id BIGINT NOT NULL PRIMARY KEY,
+    purchase_list_id BIGINT NOT NULL,
+    material_id BIGINT NOT NULL,
+    material_type_snapshot VARCHAR(32) NOT NULL,
+    material_name_snapshot VARCHAR(128) NOT NULL,
+    specification_snapshot VARCHAR(256),
+    base_unit_snapshot VARCHAR(32) NOT NULL,
+    quantity DECIMAL(18,3) NOT NULL,
+    source_type VARCHAR(32) NOT NULL,
+    remark VARCHAR(512),
+    version INT NOT NULL DEFAULT 0,
+    create_time TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted TINYINT NOT NULL DEFAULT 0,
+    create_user_id BIGINT,
+    update_user_id BIGINT
+);
+CREATE UNIQUE INDEX uk_purchase_list_material ON purchase_list_line (purchase_list_id, material_id);
+CREATE INDEX idx_purchase_line_list ON purchase_list_line (purchase_list_id, deleted);
+
+CREATE TABLE purchase_recommendation (
+    id BIGINT NOT NULL PRIMARY KEY,
+    run_id BIGINT NOT NULL,
+    material_id BIGINT NOT NULL,
+    material_name_snapshot VARCHAR(128) NOT NULL,
+    specification_snapshot VARCHAR(256),
+    base_unit_snapshot VARCHAR(32) NOT NULL,
+    issued_quantity DECIMAL(18,3) NOT NULL,
+    returned_quantity DECIMAL(18,3) NOT NULL,
+    consumed_quantity DECIMAL(18,3) NOT NULL,
+    lost_quantity DECIMAL(18,3) NOT NULL,
+    damaged_quantity DECIMAL(18,3) NOT NULL,
+    outstanding_issue_quantity DECIMAL(18,3) NOT NULL,
+    estimated_usage_quantity DECIMAL(18,3) NOT NULL,
+    usage_days INT NOT NULL,
+    daily_usage_quantity DECIMAL(18,6) NOT NULL,
+    target_stock_quantity DECIMAL(18,3) NOT NULL,
+    available_quantity DECIMAL(18,3) NOT NULL,
+    reserved_quantity DECIMAL(18,3) NOT NULL,
+    cart_quantity DECIMAL(18,3) NOT NULL,
+    recommended_quantity DECIMAL(18,3) NOT NULL,
+    reason_text VARCHAR(1024) NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    accepted_quantity DECIMAL(18,3),
+    accepted_line_id BIGINT,
+    decision_by BIGINT,
+    decision_at TIMESTAMP(3),
+    decision_reason VARCHAR(512),
+    create_time TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted TINYINT NOT NULL DEFAULT 0,
+    create_user_id BIGINT,
+    update_user_id BIGINT
+);
+CREATE UNIQUE INDEX uk_purchase_recommendation_run_material ON purchase_recommendation (run_id, material_id);
+CREATE INDEX idx_purchase_recommendation_status_material ON purchase_recommendation (status, material_id);
