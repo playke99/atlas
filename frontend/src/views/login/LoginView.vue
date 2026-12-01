@@ -56,13 +56,13 @@
         </el-button>
       </el-form>
 
-      <!-- 开发调试快捷登录：import.meta.env.DEV 条件渲染，生产构建整体剔除 -->
+      <!-- 快捷登录：DEV 或 VITE_ENABLE_QUICK_LOGIN=true 时渲染 -->
       <div
-        v-if="isDev"
+        v-if="showQuickLogin"
         class="login_quick"
       >
         <el-divider class="login_quick__divider">
-          开发快捷登录
+          快捷登录
         </el-divider>
         <div class="login_quick__row">
           <el-button
@@ -117,10 +117,10 @@ async function submit() {
   }
 }
 
-/* ---------------- 开发快捷登录（仅 DEV，生产构建剔除） ---------------- */
+/* ---------------- 快捷登录：DEV 默认开启；生产构建需显式 VITE_ENABLE_QUICK_LOGIN=true ---------------- */
 
-const isDev = import.meta.env.DEV
-const quickAccounts = import.meta.env.DEV
+const showQuickLogin = import.meta.env.DEV || import.meta.env.VITE_ENABLE_QUICK_LOGIN === 'true'
+const quickAccounts = showQuickLogin
   ? [
       { label: '管理员', account: 'admin', password: 'Admin123456' },
       { label: '运维管理员', account: 'opsadmin', password: 'Admin123456' },
