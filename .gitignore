@@ -28,9 +28,6 @@ buildNumber.properties
 # Trae IDE 状态目录
 .trae/
 
-# 嵌套的迁移目标仓库（独立 git 仓库，不应被父仓库跟踪）
-871688/
-
 # IntelliJ IDEA
 .idea/
 *.iml
