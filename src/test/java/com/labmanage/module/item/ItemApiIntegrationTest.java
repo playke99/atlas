@@ -810,15 +810,23 @@ class ItemApiIntegrationTest {
         assertThat(history.path("code").asInt()).isZero();
         assertThat(history.path("data").path("total").asInt()).isEqualTo(2);
         assertThat(history.path("data").path("pageSize").asInt()).isEqualTo(10);
-        JsonNode deleteRecord = history.path("data").path("records").get(0);
-        assertThat(deleteRecord.path("changeType").asText()).isEqualTo("DELETE");
+        // 按 changeType 过滤查找，避免依赖 records 顺序（occurred_at 毫秒精度下同毫秒内排序不稳定）
+        JsonNode deleteRecord = null;
+        JsonNode createRecord = null;
+        for (JsonNode record : history.path("data").path("records")) {
+            if ("DELETE".equals(record.path("changeType").asText())) {
+                deleteRecord = record;
+            } else if ("CREATE".equals(record.path("changeType").asText())) {
+                createRecord = record;
+            }
+        }
+        assertThat(deleteRecord).as("应存在一条 DELETE 变更记录").isNotNull();
+        assertThat(createRecord).as("应存在一条 CREATE 变更记录").isNotNull();
         assertThat(deleteRecord.path("locationId").asText()).isEqualTo(locationId);
         assertThat(deleteRecord.path("locationCode").asText()).isEqualTo("ITEM_DELETE_EMPTY");
         assertThat(deleteRecord.path("operatorId").asText()).isEqualTo("11");
         assertThat(deleteRecord.path("operatorName").asText()).isEqualTo("甲库管理员");
         assertThat(deleteRecord.path("occurredAt").asText()).isEqualTo("2026-11-10T00:30:00.000Z");
-        JsonNode createRecord = history.path("data").path("records").get(1);
-        assertThat(createRecord.path("changeType").asText()).isEqualTo("CREATE");
         assertThat(createRecord.path("operatorId").asText()).isEqualTo("11");
         assertThat(createRecord.path("operatorName").asText()).isEqualTo("甲库管理员");
         assertThat(get("/api/v1/item/locations/change_history?locationId=" + recreatedId, adminA)

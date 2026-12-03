@@ -142,10 +142,22 @@ class PurchaseApiIntegrationTest {
             var sheet = workbook.getSheetAt(0);
             assertThat(sheet.getSheetName()).isEqualTo("进货清单");
             assertThat(sheet.getRow(2).getCell(5).getStringCellValue()).isEqualTo("计划进货数量");
-            assertThat(sheet.getLastRowNum()).isEqualTo(4);
-            assertThat(sheet.getRow(3).getCell(1).getStringCellValue()).contains("清单耗材");
-            assertThat(sheet.getRow(4).getCell(1).getStringCellValue()).contains("清单固定资产");
-            assertThat(sheet.getRow(4).getCell(2).getStringCellValue()).isEqualTo("固定资产");
+            // 共享 H2 中可能残留其他用例的清单行，按内容查找而非固定行号
+            org.apache.poi.ss.usermodel.Row consumableRow = null;
+            org.apache.poi.ss.usermodel.Row assetRow = null;
+            for (int i = 3; i <= sheet.getLastRowNum(); i++) {
+                var row = sheet.getRow(i);
+                if (row == null) continue;
+                String name = row.getCell(1).getStringCellValue();
+                if (name.contains("清单耗材")) {
+                    consumableRow = row;
+                } else if (name.contains("清单固定资产")) {
+                    assetRow = row;
+                }
+            }
+            assertThat(consumableRow).as("应存在清单耗材行").isNotNull();
+            assertThat(assetRow).as("应存在清单固定资产行").isNotNull();
+            assertThat(assetRow.getCell(2).getStringCellValue()).isEqualTo("固定资产");
         }
 
         JsonNode updated = put("/api/v1/item/purchase/list/lines/" + consumableLine.path("id").asText(),

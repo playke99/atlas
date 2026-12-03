@@ -24,6 +24,9 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -159,17 +162,46 @@ class BookingApiIntegrationTest {
         return response.statusCode();
     }
 
+    /**
+     * 用例原始基准日期：硬编码 2026-12-01 视为「明天」，其它 12-XX 按与 12-01 的天数差顺延。
+     * 实际预约日期 = 上海明天 + (硬编码日期 - BASE)，确保所有预约日期都在未来，
+     * 且各用例之间的相对日期间距保持不变。
+     */
+    private static final LocalDate BASE_DATE = LocalDate.of(2026, 12, 1);
+    private static final ZoneId SHANGHAI = ZoneId.of("Asia/Shanghai");
+
+    /** 把用例中硬编码日期映射为「上海明天 + 相对偏移」，返回 ISO yyyy-MM-dd */
+    private String resolveDate(String isoDate) {
+        LocalDate tomorrow = LocalDate.now(SHANGHAI).plusDays(1);
+        long offset = ChronoUnit.DAYS.between(BASE_DATE, LocalDate.parse(isoDate));
+        return tomorrow.plusDays(offset).toString();
+    }
+
+    /** 把 ISO 时间字符串里的 yyyy-MM-dd 部分替换为「上海明天 + 相对偏移」，保留时间/时区后缀 */
+    private String resolveIso(String isoDatetime) {
+        if (isoDatetime == null || isoDatetime.length() < 10) {
+            return isoDatetime;
+        }
+        String date = isoDatetime.substring(0, 10);
+        // 故意过去的用例（2025-XX）保持原样，仅重写 2026-12-XX 这一段基准日期
+        if (!date.startsWith("2026-12-")) {
+            return isoDatetime;
+        }
+        return resolveDate(date) + isoDatetime.substring(10);
+    }
+
     /** 指定日期的上海 10:00-12:00 时段（场地 1 窗口内、同日） */
     private JsonNode createBookingOn(String date, String token) throws Exception {
+        // 直接传原始 ISO 字符串，由 createBooking 内部 resolveIso 统一处理日期重写
         return createBooking(date + "T02:00:00.000Z", date + "T04:00:00.000Z", token);
     }
 
-    /** 指定起止时间在场地 1 提交预约 */
+    /** 指定起止时间在场地 1 提交预约（自动重写 2026-12-XX 日期部分） */
     private JsonNode createBooking(String startAt, String endAt, String token) throws Exception {
         return post("/api/v1/booking/labs", """
                 {"spaceId": 1, "purpose": "期末实训周考务准备", "participantCount": 30,
                  "startAt": "%s", "endAt": "%s"}
-                """.formatted(startAt, endAt), token);
+                """.formatted(resolveIso(startAt), resolveIso(endAt)), token);
     }
 
     // ------------------------------------------------------------------ 创建校验
@@ -262,12 +294,13 @@ class BookingApiIntegrationTest {
         JsonNode approved = post("/api/v1/booking/labs/" + id + "/approve", null, adminToken);
         assertThat(approved.path("code").asInt()).isZero();
 
-        JsonNode availability = get("/api/v1/booking/labs/availability?spaceId=1&date=2026-12-10", teacherToken);
+        String day10 = resolveDate("2026-12-10");
+        JsonNode availability = get("/api/v1/booking/labs/availability?spaceId=1&date=" + day10, teacherToken);
         assertThat(availability.path("code").asInt()).isZero();
         assertThat(availability.path("data").path("openStart").asText()).isEqualTo("08:00");
         assertThat(availability.path("data").path("occupied")).hasSize(1);
         assertThat(availability.path("data").path("occupied").get(0).path("startAt").asText())
-                .isEqualTo("2026-12-10T02:00:00.000Z");
+                .isEqualTo(day10 + "T02:00:00.000Z");
 
         JsonNode detail = get("/api/v1/booking/labs/" + id, teacherToken);
         assertThat(detail.path("data").path("status").asText()).isEqualTo("APPROVED");
@@ -316,7 +349,7 @@ class BookingApiIntegrationTest {
         assertThat(code1 == 40900 || code2 == 40900).isTrue();
 
         // 可用时段恰一段占用（未双写）
-        JsonNode availability = get("/api/v1/booking/labs/availability?spaceId=1&date=2026-12-12", teacherToken);
+        JsonNode availability = get("/api/v1/booking/labs/availability?spaceId=1&date=" + resolveDate("2026-12-12"), teacherToken);
         assertThat(availability.path("data").path("occupied")).hasSize(1);
     }
 
@@ -411,7 +444,8 @@ class BookingApiIntegrationTest {
     void pageMine_scopedToApplicant() throws Exception {
         assertThat(createBookingOn("2026-12-03", teacherToken).path("code").asInt()).isZero();
 
-        String range = "startFrom=2026-12-03T00:00:00.000Z&startTo=2026-12-03T23:59:59.000Z";
+        String day03 = resolveDate("2026-12-03");
+        String range = "startFrom=" + day03 + "T00:00:00.000Z&startTo=" + day03 + "T23:59:59.000Z";
         JsonNode mine = get("/api/v1/booking/labs?pageNum=1&pageSize=20&" + range, teacherToken);
         assertThat(mine.path("code").asInt()).isZero();
         assertThat(mine.path("data").path("total").asInt()).isEqualTo(1);
@@ -428,7 +462,8 @@ class BookingApiIntegrationTest {
     void pageAll_permissionMatrix() throws Exception {
         assertThat(createBookingOn("2026-12-04", teacherToken).path("code").asInt()).isZero();
 
-        String range = "startFrom=2026-12-04T00:00:00.000Z&startTo=2026-12-04T23:59:59.000Z";
+        String day04 = resolveDate("2026-12-04");
+        String range = "startFrom=" + day04 + "T00:00:00.000Z&startTo=" + day04 + "T23:59:59.000Z";
         JsonNode all = get("/api/v1/booking/labs/all?pageNum=1&pageSize=20&" + range, adminToken);
         assertThat(all.path("code").asInt()).isZero();
         assertThat(all.path("data").path("total").asInt()).isEqualTo(1);

@@ -27,7 +27,7 @@ public interface MaterialClaimMapper extends BaseMapper<MaterialClaim> {
     @Select("""
             SELECT claim.* FROM material_claim claim
             WHERE claim.deleted = 0 AND claim.status IN ('PENDING', 'APPROVED')
-              AND claim.claim_kind &lt;&gt; 'ROOT'
+              AND claim.claim_kind <> 'ROOT'
               AND claim.booking_date < #{today}
               AND NOT EXISTS (
                   SELECT 1 FROM material_document outbound

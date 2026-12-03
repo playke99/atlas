@@ -24,7 +24,9 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.DayOfWeek;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
@@ -146,15 +148,38 @@ class BookingSeriesApiIntegrationTest {
         return objectMapper.readTree(response.body());
     }
 
-    /** 周期 1-8 的节次 JSON */
+    private static final ZoneId SHANGHAI = ZoneId.of("Asia/Shanghai");
+
+    /** 下一个该星期的日期（严格大于今天）；weekday 1=周一 … 7=周日 */
+    private static LocalDate nextWeekday(int weekday) {
+        LocalDate today = LocalDate.now(SHANGHAI);
+        DayOfWeek target = DayOfWeek.of(weekday);
+        LocalDate cursor = today.plusDays(1);
+        while (cursor.getDayOfWeek() != target) {
+            cursor = cursor.plusDays(1);
+        }
+        return cursor;
+    }
+
+    /** 周期 JSON：以「下一个该 weekday」为新 cycleStart，并按入参原始跨度折算 cycleEnd，
+     *  保留各用例原有的周数差异（如 5 周 / 4 周），且保证日期永远在未来。 */
     private String seriesJson(int weekday, long startPeriod, long endPeriod,
                               String cycleStart, String cycleEnd, String idemKey) {
+        LocalDate start = nextWeekday(weekday);
+        // 按入参原始 cycleStart/cycleEnd 计算跨度；入参为空串时默认 4 周
+        long spanDays;
+        if (cycleStart != null && !cycleStart.isEmpty() && cycleEnd != null && !cycleEnd.isEmpty()) {
+            spanDays = LocalDate.parse(cycleEnd).toEpochDay() - LocalDate.parse(cycleStart).toEpochDay();
+        } else {
+            spanDays = 28;
+        }
+        LocalDate end = start.plusDays(spanDays);
         return """
                 {"spaceId": 1, "courseName": "Python 程序设计", "className": "软件 2301",
                  "purpose": "每周固定节次实训", "participantCount": 30,
                  "weekday": %d, "startPeriodId": %d, "endPeriodId": %d,
                  "cycleStartDate": "%s", "cycleEndDate": "%s", "idempotencyKey": "%s"}
-                """.formatted(weekday, startPeriod, endPeriod, cycleStart, cycleEnd, idemKey);
+                """.formatted(weekday, startPeriod, endPeriod, start, end, idemKey);
     }
 
     // ------------------------------------------------------------------ 节次
@@ -205,20 +230,22 @@ class BookingSeriesApiIntegrationTest {
     @Test
     @DisplayName("周期预约冲突预检：周期内含已被批准占用的周次 → 40900 并回显日期")
     void series_create_conflict_precheck() throws Exception {
-        // 先建 12-08（周二）10:00-11:40 单次预约并批准
+        // 锚点：下一个周二 10:00-11:40（UTC 02:00-03:40）
+        LocalDate anchor = nextWeekday(2);
+        String anchorDate = anchor.toString();
         JsonNode booking = post("/api/v1/booking/labs", """
                 {"spaceId": 1, "purpose": "冲突锚点", "participantCount": 30,
-                 "startAt": "2026-12-08T02:00:00.000Z", "endAt": "2026-12-08T03:40:00.000Z"}
-                """, teacherToken);
+                 "startAt": "%sT02:00:00.000Z", "endAt": "%sT03:40:00.000Z"}
+                """.formatted(anchorDate, anchorDate), teacherToken);
         assertThat(booking.path("code").asInt()).isZero();
         assertThat(post("/api/v1/booking/labs/" + booking.path("data").path("id").asText() + "/approve",
                 null, adminToken).path("code").asInt()).isZero();
 
-        // 周期覆盖 12-08，同样 3-4 节 → 冲突
+        // 周期覆盖锚点所在周，同样 3-4 节 → 冲突
         JsonNode conflict = post("/api/v1/booking/series",
                 seriesJson(2, 3, 4, "2026-12-01", "2026-12-29", "key-conflict-1"), teacherToken);
         assertThat(conflict.path("code").asInt()).isEqualTo(40900);
-        assertThat(conflict.path("msg").asText()).contains("已被其他预约占用").contains("2026-12-08");
+        assertThat(conflict.path("msg").asText()).contains("已被其他预约占用").contains(anchorDate);
     }
 
     @Test
@@ -230,8 +257,8 @@ class BookingSeriesApiIntegrationTest {
 
         JsonNode single = post("/api/v1/booking/labs", """
                 {"spaceId": 1, "purpose": "学生越权", "participantCount": 10,
-                 "startAt": "2026-12-01T02:00:00.000Z", "endAt": "2026-12-01T04:00:00.000Z"}
-                """, studentToken);
+                 "startAt": "%sT02:00:00.000Z", "endAt": "%sT04:00:00.000Z"}
+                """.formatted(nextWeekday(2), nextWeekday(2)), studentToken);
         assertThat(single.path("code").asInt()).isEqualTo(40300);
     }
 
@@ -248,11 +275,11 @@ class BookingSeriesApiIntegrationTest {
         JsonNode approved = post("/api/v1/booking/series/" + id + "/approve", null, adminToken);
         assertThat(approved.path("code").asInt()).isZero();
 
-        // 首周日期占用可见
-        JsonNode availability = get("/api/v1/booking/labs/availability?spaceId=1&date=2026-11-06", teacherToken);
+        // 首周日期占用可见（cycleStart 由 seriesJson 推算为下一个周五）
+        JsonNode availability = get("/api/v1/booking/labs/availability?spaceId=1&date=" + nextWeekday(5), teacherToken);
         assertThat(availability.path("data").path("occupied")).hasSize(1);
         assertThat(availability.path("data").path("occupied").get(0).path("startAt").asText())
-                .isEqualTo("2026-11-06T06:00:00.000Z");
+                .isEqualTo(nextWeekday(5) + "T06:00:00.000Z");
 
         // 列表可见已生成 4 张预约单
         JsonNode list = get("/api/v1/booking/series/all?pageNum=1&pageSize=20&status=APPROVED", adminToken);
@@ -282,25 +309,27 @@ class BookingSeriesApiIntegrationTest {
     @Test
     @DisplayName("周期批准期重检冲突：提交后时段被他人抢占 → 40900 整单原子，不生成任何预约单")
     void series_approve_conflict_rechecks_atomic() throws Exception {
-        // 周四 3-4 节，提交期无占用（可提交成功）
+        // 周四 3-4 节，提交期无占用（可提交成功）；cycleStart 由 seriesJson 内部推算为下一个周四
         JsonNode created = post("/api/v1/booking/series",
                 seriesJson(4, 3, 4, "2026-11-05", "2026-11-26", "key-race-1"), teacherToken);
         assertThat(created.path("code").asInt()).isZero();
         String id = created.path("data").path("id").asText();
 
-        // 管理员在周期首周（11-05 周四）用单次预约抢占同一时段
-        JsonNode anchor = post("/api/v1/booking/labs", """
+        // 管理员在周期首周（下一个周四）用单次预约抢占同一时段
+        LocalDate anchor = nextWeekday(4);
+        String anchorDate = anchor.toString();
+        JsonNode anchorBooking = post("/api/v1/booking/labs", """
                 {"spaceId": 1, "purpose": "批准期冲突抢占锚点", "participantCount": 30,
-                 "startAt": "2026-11-05T02:00:00.000Z", "endAt": "2026-11-05T03:40:00.000Z"}
-                """, teacherToken);
-        assertThat(anchor.path("code").asInt()).isZero();
-        assertThat(post("/api/v1/booking/labs/" + anchor.path("data").path("id").asText() + "/approve",
+                 "startAt": "%sT02:00:00.000Z", "endAt": "%sT03:40:00.000Z"}
+                """.formatted(anchorDate, anchorDate), teacherToken);
+        assertThat(anchorBooking.path("code").asInt()).isZero();
+        assertThat(post("/api/v1/booking/labs/" + anchorBooking.path("data").path("id").asText() + "/approve",
                 null, adminToken).path("code").asInt()).isZero();
 
         // 批准被拒绝：40900 且整单原子（不部分生成）
         JsonNode rejected = post("/api/v1/booking/series/" + id + "/approve", null, adminToken);
         assertThat(rejected.path("code").asInt()).isEqualTo(40900);
-        assertThat(rejected.path("msg").asText()).contains("已被其他预约占用").contains("2026-11-05");
+        assertThat(rejected.path("msg").asText()).contains("已被其他预约占用").contains(anchorDate);
 
         // 状态仍 PENDING、未生成任何预约单
         JsonNode detail = get("/api/v1/booking/series/" + id, adminToken);
