@@ -16,6 +16,31 @@ export default defineConfig(({ mode }) => {
         '@': fileURLToPath(new URL('./src', import.meta.url))
       }
     },
+    build: {
+      chunkSizeWarningLimit: 600,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            // Vue 核心 + 路由 + 状态管理：首屏必需，单独 chunk 便于缓存
+            if (id.includes('node_modules/vue/') || id.includes('node_modules/vue-router/') || id.includes('node_modules/pinia/')) {
+              return 'vue-vendor'
+            }
+            // Element Plus：体积大且稳定，独立 chunk
+            if (id.includes('node_modules/element-plus/') || id.includes('node_modules/@element-plus/icons-vue/')) {
+              return 'element-plus'
+            }
+            // HTTP 与工具库
+            if (id.includes('node_modules/axios/') || id.includes('node_modules/bcryptjs/')) {
+              return 'http-utils'
+            }
+            // 物料管理面板（按业务域分组，避免单个 chunk 过大）
+            if (id.includes('views/admin/item/panels/')) {
+              return 'item-panels'
+            }
+          }
+        }
+      }
+    },
     server: {
       // 监听全部网卡（0.0.0.0），允许局域网设备访问开发服务
       host: '0.0.0.0',

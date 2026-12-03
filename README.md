@@ -47,19 +47,41 @@ Get-Content -Raw -Encoding UTF8 .\sql\new_system_baseline.sql | mysql -u root -p
 
 详见 [sql/README.md](sql/README.md)。
 
-### 2. 后端启动
+### 2. 环境变量配置
+
+复制 `.env.example` 为 `.env` 并填入真实值（`.env` 已在 `.gitignore` 中排除）：
+
+```powershell
+cp .env.example .env
+# 编辑 .env 填入数据库密码、JWT 密钥等
+```
+
+或直接在当前会话注入：
 
 ```powershell
 $env:DB_USERNAME = 'root'
 $env:DB_PASSWORD = '<你的密码>'
+$env:JWT_SECRET = '<至少32字节的强随机密钥>'
 $env:SERVER_PORT = '8082'
+```
+
+### 3. 后端启动
+
+```powershell
+.\mvnw.cmd spring-boot:run
+```
+
+生产环境使用 `prod` profile（强制从环境变量读取，无默认值，关闭 API 文档）：
+
+```powershell
+$env:SPRING_PROFILES_ACTIVE = 'prod'
 .\mvnw.cmd spring-boot:run
 ```
 
 - 后端接口前缀：`http://localhost:8082/api/v1`
-- Knife4j 文档：`http://localhost:8082/doc.html`
+- Knife4j 文档：`http://localhost:8082/doc.html`（prod profile 下自动关闭）
 
-### 3. 前端启动
+### 4. 前端启动
 
 ```powershell
 cd frontend
@@ -69,7 +91,7 @@ npm run dev
 
 - 前端地址：`http://localhost:5175`
 
-### 4. 开发账号
+### 5. 开发账号
 
 预置账号（密码统一 `Admin123456`，生产部署前必须替换）：
 

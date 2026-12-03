@@ -1,7 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { getToken } from '@/utils/token'
 import { useUserStore } from '@/store/user'
-import AdminLayout from '@/layout/admin/AdminLayout.vue'
 
 /**
  * 布局与首页为静态路由，始终注册；全部账号共用同一套管理端布局与设计风格。
@@ -17,7 +16,7 @@ const staticRoutes = [
   {
     path: '/',
     name: 'AdminLayout',
-    component: AdminLayout,
+    component: () => import('@/layout/admin/AdminLayout.vue'),
     redirect: '/admin/home',
     children: [
       {
